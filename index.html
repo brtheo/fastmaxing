@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suivi de Jeûne Intermittent</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --card-bg: #1a1a1e;
+            --text-color: #e1e1e6;
+            --text-muted: #8d8d99;
+            --fasting-color: #9871f5;
+            --eating-color: #04d361;
+            --border-color: #29292e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 2rem 1rem;
+            display: flex;
+            justify-center: center;
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 0.5rem;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Configuration */
+        .config-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        select, input[type="time"] {
+            background: var(--bg-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem;
+            border-radius: 6px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        /* État Actuel & Timer */
+        .status-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+        }
+
+        .status-fasting { background: rgba(152, 113, 245, 0.2); color: var(--fasting-color); }
+        .status-eating { background: rgba(4, 211, 97, 0.2); color: var(--eating-color); }
+
+        .time-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        .time-box strong {
+            color: var(--text-color);
+            display: block;
+            font-size: 1.1rem;
+            margin-top: 0.25rem;
+        }
+
+        .timer {
+            font-size: 3rem;
+            font-weight: 700;
+            text-align: center;
+            font-family: monospace;
+            margin: 1rem 0;
+        }
+
+        /* Validation du jour & Streak */
+        .action-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            border-top: 1px solid var(--border-color);
+            padding-top: 1rem;
+        }
+
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+
+        .checkbox-container input {
+            width: 1.25rem;
+            height: 1.25rem;
+            accent-color: var(--fasting-color);
+        }
+
+        .streak-count {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+        }
+
+        .streak-count span {
+            color: var(--fasting-color);
+            font-weight: bold;
+        }
+
+        /* Calendrier */
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 0.5rem;
+            text-align: center;
+        }
+
+        .day-name {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-weight: bold;
+            padding-bottom: 0.25rem;
+        }
+
+        .day {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-muted);
+        }
+
+        .day.current-month {
+            color: var(--text-color);
+        }
+
+        .day.fasted {
+            background: var(--fasting-color);
+            color: #fff;
+            font-weight: bold;
+            box-shadow: 0 0 8px rgba(152, 113, 245, 0.4);
+        }
+
+        .day.today {
+            border: 2px solid var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Jeûne Intermittent</h1>
+    </header>
+
+    <div class="card config-group">
+        <div>
+            <label for="fast-proto" style="display:block; font-size:0.85rem; color:var(--text-muted); margin-bottom:0.25rem;">Protocole</label>
+            <select id="fast-proto">
+                <option value="16">16:8 (Standard)</option>
+                <option value="18">18:6 (Avancé)</option>
+                <option value="20">20:4 (Guerrier)</option>
+                <option value="12">12:12 (Débutant)</option>
+            </select>
+        </div>
+        <div>
+            <label for="start-time" style="display:block; font-size:0.85rem; color:var(--text-muted); margin-bottom:0.25rem;">Début repas du soir</label>
+            <input type="time" id="start-time" value="20:00">
+        </div>
+    </div>
+
+    <div class="card" style="text-align: center;">
+        <span id="status-badge" class="status-badge">Analyse...</span>
+        
+        <div class="time-info">
+            <div class="time-box" style="text-align: left;">
+                Période de Jeûne : <strong id="fasting-range">-</strong>
+            </div>
+            <div class="time-box" style="text-align: right;">
+                Période de Repas : <strong id="eating-range">-</strong>
+            </div>
+        </div>
+
+        <div id="timer" class="timer">00:00:00</div>
+        <div id="timer-label" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">restants</div>
+
+        <div class="action-zone">
+            <label class="checkbox-container">
+                <input type="checkbox" id="day-completed">
+                J'ai validé mon jeûne aujourd'hui
+            </label>
+            <div class="streak-count">Série actuelle : <span id="streak-val">0</span> jour(s) 🔥</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="calendar-header">
+            <h3 id="calendar-month-year">Mois</h3>
+        </div>
+        <div class="calendar-grid" id="calendar-grid">
+            </div>
+    </div>
+</div>
+
+<script>
+    // --- État de l'application ---
+    let state = {
+        proto: 16,          // Heures de jeûne
+        startTime: "20:00", // Heure de début du jeûne (ex: fin du dernier repas à 20h)
+        fastedDays: []      // Liste des dates validées (YYYY-MM-DD)
+    };
+
+    // --- Sélecteurs DOM ---
+    const protoSelect = document.getElementById('fast-proto');
+    const startTimeInput = document.getElementById('start-time');
+    const statusBadge = document.getElementById('status-badge');
+    const fastingRange = document.getElementById('fasting-range');
+    const eatingRange = document.getElementById('eating-range');
+    const timerEl = document.getElementById('timer');
+    const timerLabelEl = document.getElementById('timer-label');
+    const dayCheckbox = document.getElementById('day-completed');
+    const streakVal = document.getElementById('streak-val');
+    const calendarGrid = document.getElementById('calendar-grid');
+    const calendarMonthYear = document.getElementById('calendar-month-year');
+
+    // --- Initialisation et LocalStorage ---
+    function init() {
+        const savedState = localStorage.getItem('fasting_app_data');
+        if (savedState) {
+            state = JSON.parse(savedState);
+            protoSelect.value = state.proto;
+            startTimeInput.value = state.startTime;
+        } else {
+            saveState();
+        }
+
+        // Événements de configuration
+        protoSelect.addEventListener('change', (e) => { state.proto = parseInt(e.target.value); saveState(); updateApp(); });
+        startTimeInput.addEventListener('change', (e) => { state.startTime = e.target.value; saveState(); updateApp(); });
+        
+        // Événement case à cocher
+        dayCheckbox.addEventListener('change', handleCheckboxChange);
+
+        // Lancement des boucles de rafraîchissement
+        updateApp();
+        setInterval(updateApp, 1000);
+    }
+
+    function saveState() {
+        localStorage.setItem('fasting_app_data', JSON.stringify(state));
+    }
+
+    function getTodayString() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // --- Calculs des intervalles de temps ---
+    function getFastingIntervals() {
+        const now = new Date();
+        const [shours, sminutes] = state.startTime.split(':').map(Number);
+        
+        // Début du jeûne aujourd'hui
+        let fastStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), shours, sminutes, 0);
+        
+        // Si l'heure actuelle est avant l'heure de début, le cycle de référence a commencé hier
+        if (now < fastStart) {
+            fastStart.setDate(fastStart.getDate() - 1);
+        }
+
+        const fastEnd = new Date(fastStart.getTime() + state.proto * 60 * 60 * 1000);
+        const cycleEnd = new Date(fastStart.getTime() + 24 * 60 * 60 * 1000);
+
+        return { fastStart, fastEnd, cycleEnd };
+    }
+
+    // --- Mise à jour de l'affichage global ---
+    function updateApp() {
+        const now = new Date();
+        const { fastStart, fastEnd, cycleEnd } = getFastingIntervals();
+        
+        // Formater l'affichage des plages horaires
+        const formatTime = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        fastingRange.textContent = `${formatTime(fastStart)} - ${formatTime(fastEnd)}`;
+        eatingRange.textContent = `${formatTime(fastEnd)} - ${formatTime(cycleEnd)}`;
+
+        let isFasting = now >= fastStart && now < fastEnd;
+        let targetTime = isFasting ? fastEnd : (now >= fastEnd && now < cycleEnd ? cycleEnd : fastStart);
+
+        // Ajustement des badges d'état
+        if (isFasting) {
+            statusBadge.textContent = "Période de Jeûne";
+            statusBadge.className = "status-badge status-fasting";
+            timerLabelEl.textContent = "restants avant de pouvoir manger";
+        } else {
+            statusBadge.textContent = "Période de Repas";
+            statusBadge.className = "status-badge status-eating";
+            timerLabelEl.textContent = "restants avant le prochain jeûne";
+        }
+
+        // Compte à rebours
+        let diff = targetTime - now;
+        if (diff < 0) diff = 0;
+
+        const hrs = String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, '0');
+        const mins = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
+        const secs = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
+        timerEl.textContent = `${hrs}:${mins}:${secs}`;
+
+        // État de la case à cocher pour aujourd'hui
+        const todayStr = getTodayString();
+        dayCheckbox.checked = state.fastedDays.includes(todayStr);
+
+        // Calcul de la streak et rendu visuel
+        updateStreak();
+        renderCalendar();
+    }
+
+    // --- Gestion de la validation quotidienne ---
+    function handleCheckboxChange(e) {
+        const todayStr = getTodayString();
+        if (e.target.checked) {
+            if (!state.fastedDays.includes(todayStr)) {
+                state.fastedDays.push(todayStr);
+            }
+        } else {
+            state.fastedDays = state.fastedDays.filter(d => d !== todayStr);
+        }
+        saveState();
+        updateStreak();
+        renderCalendar();
+    }
+
+    // --- Calcul de la Série (Streak) active ---
+    function updateStreak() {
+        if (state.fastedDays.length === 0) {
+            streakVal.textContent = 0;
+            return;
+        }
+
+        const sortedDays = [...state.fastedDays].map(d => new Date(d)).sort((a, b) => b - a);
+        let streak = 0;
+        let checkDate = new Date(); // On part d'aujourd'hui
+        checkDate.setHours(0,0,0,0);
+
+        const todayStr = getTodayString();
+        // Si aujourd'hui n'est pas validé, on regarde si hier l'était pour maintenir la streak
+        if (!state.fastedDays.includes(todayStr)) {
+            checkDate.setDate(checkDate.getDate() - 1);
+        }
+
+        while (true) {
+            const checkStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`;
+            if (state.fastedDays.includes(checkStr)) {
+                streak++;
+                checkDate.setDate(checkDate.getDate() - 1); // Jour précédent
+            } else {
+                break;
+            }
+        }
+        streakVal.textContent = streak;
+    }
+
+    // --- Génération dynamique du Calendrier ---
+    function renderCalendar() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+
+        const monthNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+        calendarMonthYear.textContent = `${monthNames[month]} ${year}`;
+
+        calendarGrid.innerHTML = '';
+
+        // Noms des jours
+        const daysMin = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+        daysMin.forEach(day => {
+            const el = document.createElement('div');
+            el.className = 'day-name';
+            el.textContent = day;
+            calendarGrid.appendChild(el);
+        });
+
+        // Premier jour du mois et nombre de jours total
+        const firstDayIndex = new Date(year, month, 1).getDay();
+        // Ajustement pour faire commencer la semaine le Lundi (0=Dimanche, 1=Lundi...)
+        const startOffset = firstDayIndex === 0 ? 6 : firstDayIndex - 1;
+        const totalDays = new Date(year, month + 1, 0).getDate();
+
+        // Jours vides du mois précédent
+        for (let i = 0; i < startOffset; i++) {
+            const emptyCell = document.createElement('div');
+            emptyCell.className = 'day';
+            calendarGrid.appendChild(emptyCell);
+        }
+
+        // Jours du mois en cours
+        const todayStr = getTodayString();
+        for (let day = 1; day <= totalDays; day++) {
+            const dayCell = document.createElement('div');
+            dayCell.className = 'day current-month';
+            dayCell.textContent = day;
+
+            const currentCheckStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            
+            if (state.fastedDays.includes(currentCheckStr)) {
+                dayCell.classList.add('fasted');
+            }
+            if (currentCheckStr === todayStr) {
+                dayCell.classList.add('today');
+            }
+
+            calendarGrid.appendChild(dayCell);
+        }
+    }
+
+    // Lancement de l'application au chargement
+    document.addEventListener('DOMContentLoaded', init);
+</script>
+
+</body>
+</html>
