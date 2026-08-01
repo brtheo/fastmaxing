@@ -13,6 +13,7 @@
             --fasting-color: #9871f5;
             --eating-color: #04d361;
             --border-color: #29292e;
+            --danger-color: #f75a68;
         }
 
         * {
@@ -27,7 +28,7 @@
             color: var(--text-color);
             padding: 2rem 1rem;
             display: flex;
-            justify-center: center;
+            justify-content: center;
         }
 
         .container {
@@ -155,6 +156,12 @@
             margin-bottom: 1rem;
         }
 
+        .calendar-nav {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
         .calendar-grid {
             display: grid;
             grid-template-columns: repeat(7, 1fr);
@@ -194,6 +201,44 @@
         .day.today {
             border: 2px solid var(--text-muted);
         }
+
+        /* Data Management / Buttons */
+        .data-management {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: var(--bg-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 0.75rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover {
+            border-color: var(--fasting-color);
+            color: var(--fasting-color);
+        }
+
+        .btn-icon {
+            padding: 0.4rem 0.7rem;
+            font-weight: bold;
+        }
+
+        .btn-danger:hover {
+            border-color: var(--danger-color);
+            color: var(--danger-color);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -203,6 +248,7 @@
         <h1>Jeûne Intermittent</h1>
     </header>
 
+    <!-- Configuration -->
     <div class="card config-group">
         <div>
             <label for="fast-proto" style="display:block; font-size:0.85rem; color:var(--text-muted); margin-bottom:0.25rem;">Protocole</label>
@@ -219,9 +265,10 @@
         </div>
     </div>
 
+    <!-- État & Timer -->
     <div class="card" style="text-align: center;">
         <span id="status-badge" class="status-badge">Analyse...</span>
-        
+
         <div class="time-info">
             <div class="time-box" style="text-align: left;">
                 Période de Jeûne : <strong id="fasting-range">-</strong>
@@ -234,6 +281,7 @@
         <div id="timer" class="timer">00:00:00</div>
         <div id="timer-label" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">restants</div>
 
+        <!-- Validation quotidienne -->
         <div class="action-zone">
             <label class="checkbox-container">
                 <input type="checkbox" id="day-completed">
@@ -243,12 +291,27 @@
         </div>
     </div>
 
+    <!-- Calendrier avec Navigation -->
     <div class="card">
         <div class="calendar-header">
             <h3 id="calendar-month-year">Mois</h3>
+            <div class="calendar-nav">
+                <button class="btn btn-icon" onclick="changeMonth(-1)" title="Mois précédent">&lt;</button>
+                <button class="btn" onclick="resetToCurrentMonth()" title="Aujourd'hui">Aujourd'hui</button>
+                <button class="btn btn-icon" onclick="changeMonth(1)" title="Mois suivant">&gt;</button>
+            </div>
         </div>
         <div class="calendar-grid" id="calendar-grid">
-            </div>
+            <!-- Rempli par JS -->
+        </div>
+    </div>
+
+    <!-- Gestion des données (Import / Export JSON) -->
+    <div class="card data-management">
+        <button class="btn" onclick="exportData()">📥 Exporter JSON</button>
+        <button class="btn" onclick="document.getElementById('import-file').click()">📤 Importer JSON</button>
+        <button class="btn btn-danger" onclick="resetData()">🗑️ Réinitialiser</button>
+        <input type="file" id="import-file" accept=".json" onchange="importData(event)">
     </div>
 </div>
 
@@ -256,9 +319,12 @@
     // --- État de l'application ---
     let state = {
         proto: 16,          // Heures de jeûne
-        startTime: "20:00", // Heure de début du jeûne (ex: fin du dernier repas à 20h)
+        startTime: "20:00", // Heure de début du jeûne
         fastedDays: []      // Liste des dates validées (YYYY-MM-DD)
     };
+
+    // État de la vue du calendrier (Mois/Année affichés)
+    let viewDate = new Date();
 
     // --- Sélecteurs DOM ---
     const protoSelect = document.getElementById('fast-proto');
@@ -277,17 +343,21 @@
     function init() {
         const savedState = localStorage.getItem('fasting_app_data');
         if (savedState) {
-            state = JSON.parse(savedState);
-            protoSelect.value = state.proto;
-            startTimeInput.value = state.startTime;
-        } else {
-            saveState();
+            try {
+                state = JSON.parse(savedState);
+            } catch(e) {
+                console.error("Erreur de lecture du localStorage", e);
+            }
         }
+
+        protoSelect.value = state.proto || 16;
+        startTimeInput.value = state.startTime || "20:00";
+        if (!Array.isArray(state.fastedDays)) state.fastedDays = [];
 
         // Événements de configuration
         protoSelect.addEventListener('change', (e) => { state.proto = parseInt(e.target.value); saveState(); updateApp(); });
         startTimeInput.addEventListener('change', (e) => { state.startTime = e.target.value; saveState(); updateApp(); });
-        
+
         // Événement case à cocher
         dayCheckbox.addEventListener('change', handleCheckboxChange);
 
@@ -302,18 +372,31 @@
 
     function getTodayString() {
         const d = new Date();
+        return formatDateString(d);
+    }
+
+    function formatDateString(d) {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // --- Navigation dans le Calendrier ---
+    function changeMonth(delta) {
+        viewDate.setMonth(viewDate.getMonth() + delta);
+        renderCalendar();
+    }
+
+    function resetToCurrentMonth() {
+        viewDate = new Date();
+        renderCalendar();
     }
 
     // --- Calculs des intervalles de temps ---
     function getFastingIntervals() {
         const now = new Date();
         const [shours, sminutes] = state.startTime.split(':').map(Number);
-        
-        // Début du jeûne aujourd'hui
+
         let fastStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), shours, sminutes, 0);
-        
-        // Si l'heure actuelle est avant l'heure de début, le cycle de référence a commencé hier
+
         if (now < fastStart) {
             fastStart.setDate(fastStart.getDate() - 1);
         }
@@ -328,8 +411,7 @@
     function updateApp() {
         const now = new Date();
         const { fastStart, fastEnd, cycleEnd } = getFastingIntervals();
-        
-        // Formater l'affichage des plages horaires
+
         const formatTime = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
         fastingRange.textContent = `${formatTime(fastStart)} - ${formatTime(fastEnd)}`;
         eatingRange.textContent = `${formatTime(fastEnd)} - ${formatTime(cycleEnd)}`;
@@ -337,7 +419,6 @@
         let isFasting = now >= fastStart && now < fastEnd;
         let targetTime = isFasting ? fastEnd : (now >= fastEnd && now < cycleEnd ? cycleEnd : fastStart);
 
-        // Ajustement des badges d'état
         if (isFasting) {
             statusBadge.textContent = "Période de Jeûne";
             statusBadge.className = "status-badge status-fasting";
@@ -348,7 +429,6 @@
             timerLabelEl.textContent = "restants avant le prochain jeûne";
         }
 
-        // Compte à rebours
         let diff = targetTime - now;
         if (diff < 0) diff = 0;
 
@@ -357,11 +437,9 @@
         const secs = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
         timerEl.textContent = `${hrs}:${mins}:${secs}`;
 
-        // État de la case à cocher pour aujourd'hui
         const todayStr = getTodayString();
         dayCheckbox.checked = state.fastedDays.includes(todayStr);
 
-        // Calcul de la streak et rendu visuel
         updateStreak();
         renderCalendar();
     }
@@ -383,27 +461,25 @@
 
     // --- Calcul de la Série (Streak) active ---
     function updateStreak() {
-        if (state.fastedDays.length === 0) {
+        if (!state.fastedDays || state.fastedDays.length === 0) {
             streakVal.textContent = 0;
             return;
         }
 
-        const sortedDays = [...state.fastedDays].map(d => new Date(d)).sort((a, b) => b - a);
         let streak = 0;
-        let checkDate = new Date(); // On part d'aujourd'hui
+        let checkDate = new Date();
         checkDate.setHours(0,0,0,0);
 
         const todayStr = getTodayString();
-        // Si aujourd'hui n'est pas validé, on regarde si hier l'était pour maintenir la streak
         if (!state.fastedDays.includes(todayStr)) {
             checkDate.setDate(checkDate.getDate() - 1);
         }
 
         while (true) {
-            const checkStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`;
+            const checkStr = formatDateString(checkDate);
             if (state.fastedDays.includes(checkStr)) {
                 streak++;
-                checkDate.setDate(checkDate.getDate() - 1); // Jour précédent
+                checkDate.setDate(checkDate.getDate() - 1);
             } else {
                 break;
             }
@@ -413,16 +489,14 @@
 
     // --- Génération dynamique du Calendrier ---
     function renderCalendar() {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = now.getMonth();
+        const year = viewDate.getFullYear();
+        const month = viewDate.getMonth();
 
         const monthNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
         calendarMonthYear.textContent = `${monthNames[month]} ${year}`;
 
         calendarGrid.innerHTML = '';
 
-        // Noms des jours
         const daysMin = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
         daysMin.forEach(day => {
             const el = document.createElement('div');
@@ -431,20 +505,16 @@
             calendarGrid.appendChild(el);
         });
 
-        // Premier jour du mois et nombre de jours total
         const firstDayIndex = new Date(year, month, 1).getDay();
-        // Ajustement pour faire commencer la semaine le Lundi (0=Dimanche, 1=Lundi...)
         const startOffset = firstDayIndex === 0 ? 6 : firstDayIndex - 1;
         const totalDays = new Date(year, month + 1, 0).getDate();
 
-        // Jours vides du mois précédent
         for (let i = 0; i < startOffset; i++) {
             const emptyCell = document.createElement('div');
             emptyCell.className = 'day';
             calendarGrid.appendChild(emptyCell);
         }
 
-        // Jours du mois en cours
         const todayStr = getTodayString();
         for (let day = 1; day <= totalDays; day++) {
             const dayCell = document.createElement('div');
@@ -452,7 +522,7 @@
             dayCell.textContent = day;
 
             const currentCheckStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            
+
             if (state.fastedDays.includes(currentCheckStr)) {
                 dayCell.classList.add('fasted');
             }
@@ -464,7 +534,51 @@
         }
     }
 
-    // Lancement de l'application au chargement
+    // --- Import / Export JSON ---
+    function exportData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", `fasting_data_${getTodayString()}.json`);
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+    }
+
+    function importData(event) {
+        const fileReader = new FileReader();
+        fileReader.onload = function(e) {
+            try {
+                const parsedData = JSON.parse(e.target.result);
+                if (parsedData && Array.isArray(parsedData.fastedDays)) {
+                    state = parsedData;
+                    protoSelect.value = state.proto || 16;
+                    startTimeInput.value = state.startTime || "20:00";
+                    saveState();
+                    updateApp();
+                    alert('Données importées avec succès !');
+                } else {
+                    alert('Format JSON invalide. Assurez-vous que le fichier contienne un tableau "fastedDays".');
+                }
+            } catch (err) {
+                alert('Erreur lors de la lecture du fichier JSON.');
+            }
+        };
+        if (event.target.files[0]) {
+            fileReader.readAsText(event.target.files[0]);
+        }
+    }
+
+    function resetData() {
+        if (confirm("Voulez-vous vraiment réinitialiser toutes les données ?")) {
+            state = { proto: 16, startTime: "20:00", fastedDays: [] };
+            saveState();
+            protoSelect.value = 16;
+            startTimeInput.value = "20:00";
+            updateApp();
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', init);
 </script>
 
